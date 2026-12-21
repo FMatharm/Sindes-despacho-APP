@@ -166,4 +166,129 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pumpAndSettle();
   });
+
+  group('deriveSerie', () {
+    test("derives the serie after an 'SN:' marker", () {
+      expect(deriveSerie('YUGO/BOBINA SN: 828502'), '828502');
+      expect(deriveSerie('LAMP LUZ N. SN: 2070241'), '2070241');
+    });
+
+    test("derives the serie after 'S/N:' and 'N/S:' markers", () {
+      expect(deriveSerie('USMGo S/N: 13056151'), '13056151');
+      expect(deriveSerie('OLYMPUS  - OMNISCAN SX - N/S: QC-001136'), 'QC-001136');
+    });
+
+    test('derives the serie separated from the equipo by 4+ spaces', () {
+      expect(
+        deriveSerie('PESO MUERTO                                 9028'),
+        '9028',
+      );
+      expect(deriveSerie('FLEXÓMETRO               33158'), '33158');
+    });
+
+    test('ignores the calibration date after the serie', () {
+      expect(
+        deriveSerie(
+          'PESO MUERTO                                 9028'
+          '                             2025-10-21',
+        ),
+        '9028',
+      );
+    });
+
+    test('returns an empty serie for equipos without one', () {
+      expect(deriveSerie('GAUSSIMETRO'), '');
+      expect(deriveSerie('APLICADOR DE PARTÍCULAS: PERA'), '');
+      expect(deriveSerie('PIE GAGE'), '');
+    });
+  });
+
+  testWidgets('selecting an equipo overwrites the serie of its row', (
+    tester,
+  ) async {
+    final source = EquipoDataSource(
+      equipos: const [Equipo(name: 'OLD', serie: 'OLD-SERIE')],
+    );
+    final row = source.rows.single;
+    // The grid normally measures this in EquipoTable; the popover needs it to
+    // give its search field a bounded width.
+    source.equipoEditorWidth = 800;
+    final nameColumn = GridColumn(
+      columnName: EquipoColumns.name,
+      label: const Text('EQUIPO'),
+    );
+    // Mimics the grid: the editor reports the picked value and ends the edit
+    // by calling onCellSubmit for the equipo cell.
+    void submitCell() =>
+        source.onCellSubmit(row, RowColumnIndex(0, 0), nameColumn);
+
+    await tester.pumpWidget(
+      buildTestGrid(
+        Material(
+          child: source.buildEditWidget(
+            row,
+            RowColumnIndex(0, 0),
+            nameColumn,
+            submitCell,
+          ),
+        ),
+      ),
+    );
+
+    DataGridCell<dynamic> serieCell() => row.getCells()[1];
+
+    // FSelect.search builds a private subclass of FSelect, hence the predicate.
+    final select = tester.widget<FSelect<String>>(
+      find.byWidgetPredicate((widget) => widget is FSelect<String>),
+    );
+    final control = select.control as FSelectManagedControl<String>;
+
+    control.onChange!('YUGO/BOBINA SN: 828502');
+    expect(serieCell().value, '828502');
+
+    control.onChange!('PESO MUERTO                                 9028');
+    expect(serieCell().value, '9028');
+
+    // An equipo without a serie clears the previous one.
+    control.onChange!('GAUSSIMETRO');
+    expect(serieCell().value, '');
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    addTearDown(source.dispose);
+  });
+
+  testWidgets('the derived serie is visible in the grid right after selecting', (
+    tester,
+  ) async {
+    final source = EquipoDataSource(
+      equipos: const [Equipo(name: 'OLD', serie: 'OLD-SERIE')],
+    );
+    await tester.pumpWidget(buildTestGrid(EquipoTable(source)));
+    await tester.pumpAndSettle();
+
+    // Enter edit mode on the equipo cell; on some platforms the first tap
+    // only moves the current cell, so tap again until the editor shows up.
+    bool editorIsShown() =>
+        find.byWidgetPredicate((widget) => widget is FSelect<String>).evaluate().isNotEmpty;
+    for (int i = 0; i < 3 && !editorIsShown(); i++) {
+      await tester.tap(find.text('OLD'));
+      await tester.pumpAndSettle();
+    }
+    expect(editorIsShown(), isTrue);
+
+    final select = tester.widget<FSelect<String>>(
+      find.byWidgetPredicate((widget) => widget is FSelect<String>),
+    );
+    final control = select.control as FSelectManagedControl<String>;
+
+    control.onChange!('YUGO/BOBINA SN: 828502');
+    await tester.pumpAndSettle();
+
+    // The serie cell is refreshed without entering it.
+    expect(find.text('828502'), findsOneWidget);
+    expect(find.text('OLD-SERIE'), findsNothing);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    addTearDown(source.dispose);
+  });
 }

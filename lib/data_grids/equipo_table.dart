@@ -37,6 +37,56 @@ class EquipoTableState extends State<EquipoTable> {
     widget.equiposDs.addEquipo(const Equipo(name: '', serie: ''));
   }
 
+  /// Value of the "Eliminar fila" item of the row context menu.
+  static const int _deleteRowValue = 0;
+
+  /// Number of non-record rows (the header) that precede the first data row in
+  /// the grid's row indexes.
+  static const int _headerRows = 1;
+
+  /// Opens the row context menu where the user right-clicked (desktop/web) or
+  /// long-pressed (touch) a cell, following Syncfusion's guidance: the menu is
+  /// Flutter's [showMenu] positioned at the pointer, and the chosen item is
+  /// returned. Choosing "Eliminar fila" deletes the tapped row.
+  Future<void> _showContextMenu(
+    BuildContext context,
+    RowColumnIndex rowColumnIndex,
+    Offset globalPosition,
+  ) async {
+    // The header row has index 0; data rows follow. Footer and header taps
+    // resolve to an index outside the data source and are ignored.
+    final int rowIndex = rowColumnIndex.rowIndex - _headerRows;
+    if (rowIndex < 0 || rowIndex >= widget.equiposDs.rows.length) {
+      return;
+    }
+
+    // showMenu positions the menu relative to the overlay, so convert the
+    // pointer's global position to the overlay's coordinates.
+    final RenderBox overlay =
+        Overlay.of(context).context.findRenderObject() as RenderBox;
+    final Offset pos = overlay.globalToLocal(globalPosition);
+
+    final int? selected = await showMenu<int>(
+      context: context,
+      position: RelativeRect.fromLTRB(pos.dx, pos.dy, pos.dx, pos.dy),
+      items: [
+        PopupMenuItem(
+          value: _deleteRowValue,
+          child: Text(
+            'Eliminar fila',
+            style: context.theme.typography.body.xs2.copyWith(
+              color: widget.accent,
+            ),
+          ),
+        ),
+      ],
+    );
+
+    if (selected == _deleteRowValue && mounted) {
+      widget.equiposDs.removeEquipo(rowIndex);
+    }
+  }
+
   /// Rebuilds this widget whenever the data source notifies a change
   /// (e.g. `addEquipo`, `updateEquipos`) so that the computed [_gridHeight]
   /// tracks the new row count. The grid itself already listens to the
@@ -130,6 +180,18 @@ class EquipoTableState extends State<EquipoTable> {
                 allowEditing: true,
                 navigationMode: .cell,
                 selectionMode: .single,
+                // Row context menu: right-click on desktop/web, long press on
+                // touch devices.
+                onCellSecondaryTap: (details) => _showContextMenu(
+                  context,
+                  details.rowColumnIndex,
+                  details.globalPosition,
+                ),
+                onCellLongPress: (details) => _showContextMenu(
+                  context,
+                  details.rowColumnIndex,
+                  details.globalPosition,
+                ),
                 footer: Material(
                   key: const Key('add-equipo-row-cell'),
                   color: Colors.white,
@@ -140,7 +202,7 @@ class EquipoTableState extends State<EquipoTable> {
                       mouseCursor: SystemMouseCursors.click,
                       child: Semantics(
                         button: true,
-                        label: 'Agregar fila',
+                        label: 'Agregar item',
                         child: Row(
                           mainAxisAlignment: .center,
                           mainAxisSize: .min,
@@ -148,7 +210,7 @@ class EquipoTableState extends State<EquipoTable> {
                           children: [
                             Icon(FLucideIcons.plus, size: 16),
                             Text(
-                              'Agregar fila',
+                              'Agregar item',
                               style: context.theme.typography.body.xs2,
                             ),
                           ],

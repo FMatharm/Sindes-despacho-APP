@@ -15,6 +15,39 @@ abstract final class EquipoColumns {
   static const String cantidad = 'cantidad';
 }
 
+/// Serial-number markers found in equipo names, e.g. 'SN:', 'S/N:' or 'N/S:'.
+final RegExp _snMarker = RegExp(r'(?:S/N|N/S|SN)\s*:', caseSensitive: false);
+
+/// Separator of equipo names written as 'equipment    series' (4+ spaces).
+final RegExp _equipoSerieSeparator = RegExp(r'\s{4,}');
+
+/// Derives the serie of an equipo from its name.
+///
+/// Equipo names carry the serie in two formats: after a serial-number marker
+/// ('YUGO/BOBINA SN: 828502' or 'USMGo S/N: 13056151'), or separated from the
+/// equipment by a run of 4+ spaces ('PESO MUERTO      9028'). Names without a
+/// serie ('GAUSSIMETRO') return an empty string. Any trailing chunks after the
+/// serie (e.g. a calibration date) are ignored.
+String deriveSerie(String equipo) {
+  final RegExpMatch? marker = _snMarker.firstMatch(equipo);
+  if (marker != null) {
+    return _firstChunk(equipo.substring(marker.end));
+  }
+
+  final List<String> chunks = equipo
+      .split(_equipoSerieSeparator)
+      .where((String chunk) => chunk.trim().isNotEmpty)
+      .toList();
+  return chunks.length < 2 ? '' : chunks[1].trim();
+}
+
+/// Trims [text] and drops anything after a run of 4+ spaces.
+String _firstChunk(String text) {
+  final String chunk = text.trim();
+  final int separator = _equipoSerieSeparator.firstMatch(chunk)?.start ?? -1;
+  return separator < 0 ? chunk : chunk.substring(0, separator).trim();
+}
+
 class EquipoDataSource extends DataGridSource {
   /// Owns a growable copy of [equipos], even when the caller supplies a const list.
   EquipoDataSource({required List<Equipo> equipos}) {
@@ -66,6 +99,22 @@ class EquipoDataSource extends DataGridSource {
   void addEquipo(Equipo equipo) {
     _equipos.add(equipo);
     _rows.add(_buildRow(equipo));
+    notifyListeners();
+  }
+
+  /// Removes the row at [index] from both the model list and the built rows.
+  ///
+  /// Out-of-range indices are ignored. As in [addEquipo], notifying listeners
+  /// makes the grid drop the row and [EquipoTable] shrink its height.
+  void removeEquipo(int index) {
+    if (index < 0 || index >= _equipos.length) {
+      return;
+    }
+    _equipos.removeAt(index);
+    _rows.removeAt(index);
+    // A value pending from a previous edit must not be committed into the row
+    // that now occupies this position.
+    _newCellValue = null;
     notifyListeners();
   }
 
@@ -133,6 +182,8 @@ class EquipoDataSource extends DataGridSource {
 
     return Center(
       child: FSelect<String>.search(
+        textAlign: TextAlign.center,
+        textAlignVertical: TextAlignVertical.center,
         autofocus: true,
         size: .sm,
         // Show the popover as soon as the cell enters edit mode so the user
@@ -155,22 +206,22 @@ class EquipoDataSource extends DataGridSource {
           ]),
         ),
         filter: (query) {
-        if (query.isNotEmpty) {
-          return _equipoOptions.where((e) => e.toLowerCase().contains(query));
-        }
-        return _equipoOptions;
-      },
-      control: .managed(
-        initial: _equipoOptions.contains(current) ? current : null,
-        onChange: (String? value) {
-          if (value == null || value == current) {
-            return;
+          if (query.isNotEmpty) {
+            return _equipoOptions.where((e) => e.toLowerCase().contains(query));
           }
-          _newCellValue = value;
-          submitCell();
+          return _equipoOptions;
         },
-      ),
-      items: {for (final String option in _equipoOptions) option: option},
+        control: .managed(
+          initial: _equipoOptions.contains(current) ? current : null,
+          onChange: (String? value) {
+            if (value == null || value == current) {
+              return;
+            }
+            _newCellValue = value;
+            submitCell();
+          },
+        ),
+        items: {for (final String option in _equipoOptions) option: option},
         hint: current,
         contentConstraints: switch (_equipoEditorWidth) {
           final double width => FPortalConstraints(
@@ -184,8 +235,10 @@ class EquipoDataSource extends DataGridSource {
     );
   }
 
-  /// Text editor used by the serie column. TODO: react to the equipo selected
-  /// in the same row by deriving the serie with string methods.
+  /// Text editor used by the serie column. It shows the serie committed for
+  /// the row: selecting an equipo in the same row always overwrites the serie
+  /// with the value derived from the equipo name in [onCellSubmit], so this
+  /// editor picks it up automatically each time the cell enters edit mode.
   Widget _buildTextEditor(
     DataGridRow dataGridRow,
     GridColumn column,
@@ -195,9 +248,10 @@ class EquipoDataSource extends DataGridSource {
         _cell(dataGridRow, column.columnName).value?.toString() ?? '';
 
     return Container(
-      alignment: Alignment.centerLeft,
+      alignment: Alignment.center,
       padding: const EdgeInsets.symmetric(horizontal: 12),
       child: TextField(
+        textAlign: TextAlign.center,
         autofocus: true,
         controller: _editingController..text = displayText,
         style: _editorStyle,
@@ -255,13 +309,37 @@ class EquipoDataSource extends DataGridSource {
     );
 
     final Equipo equipo = _equipos[dataRowIndex];
+
+    // Selecting an equipo always overwrites the serie of the same row with the
+    // serie derived from the equipo name ('' when the name carries none).
+    final String serie = switch (column.columnName) {
+      EquipoColumns.name => deriveSerie(_newCellValue as String),
+      EquipoColumns.serie => _newCellValue as String,
+      _ => equipo.serie,
+    };
+    if (column.columnName == EquipoColumns.name) {
+      final int serieIndex = dataGridRow.getCells().indexWhere(
+        (cell) => cell.columnName == EquipoColumns.serie,
+      );
+      if (serieIndex >= 0) {
+        dataGridRow.getCells()[serieIndex] = DataGridCell<String>(
+          columnName: EquipoColumns.serie,
+          value: serie,
+        );
+        // After a submit the grid only re-renders the edited cell, so ask it
+        // to refresh the serie cell too; the derived serie is then visible
+        // right away instead of only once the serie cell is entered.
+        notifyDataSourceListeners(
+          rowColumnIndex: RowColumnIndex(dataRowIndex, serieIndex),
+        );
+      }
+    }
+
     _equipos[dataRowIndex] = Equipo(
       name: column.columnName == EquipoColumns.name
           ? _newCellValue as String
           : equipo.name,
-      serie: column.columnName == EquipoColumns.serie
-          ? _newCellValue as String
-          : equipo.serie,
+      serie: serie,
       cantidad: column.columnName == EquipoColumns.cantidad
           ? _newCellValue as int
           : equipo.cantidad,
@@ -285,7 +363,7 @@ class EquipoDataSource extends DataGridSource {
       color: Colors.white,
       cells: row.getCells().map<Widget>((cell) {
         return Container(
-          alignment: Alignment.centerLeft,
+          alignment: Alignment.center,
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
           child: Text(
             cell.value.toString(),

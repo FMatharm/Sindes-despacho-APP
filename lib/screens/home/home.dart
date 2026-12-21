@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:sindes_despacho/cards/despacho_card.dart';
 import 'package:sindes_despacho/data_grids/equipo_data_source.dart';
+import 'package:sindes_despacho/utils/database/prefix_serie.dart';
 
 class Home extends ConsumerStatefulWidget {
   const Home({super.key});
@@ -162,11 +163,11 @@ class HomeState extends ConsumerState<Home> {
                       keys: ['yugos/bobinas', 'equipos', 'lamparas luzn'],
                     ),
                     builder: (context, _, _) {
-                      final List<String> yugoBobinas =
-                          dbBox.get('yugos/bobinas') ?? const [];
-                      for (int i = 0; i < yugoBobinas.length; i++) {
-                        yugoBobinas[i] = 'YUGO/BOBINA SN: ${yugoBobinas[i]}';
-                      }
+                      final List<String> yugoBobinas = prefixSeries(
+                        (dbBox.get('yugos/bobinas') as List?)?.cast<String>() ??
+                            const [],
+                        'YUGO/BOBINA SN: ',
+                      );
 
                       final List<String> equipos =
                           (dbBox.get('equipos') as List?)
@@ -181,51 +182,153 @@ class HomeState extends ConsumerState<Home> {
                               .toList() ??
                           const [];
 
-                      final List<String> lamparas =
-                          dbBox.get('lamparas luzn') ?? const [];
-                      for (int i = 0; i < lamparas.length; i++) {
-                        lamparas[i] = 'LAMP LUZ N. SN: ${lamparas[i]}';
-                      }
+                      final List<String> lamparas = prefixSeries(
+                        (dbBox.get('lamparas luzn') as List?)?.cast<String>() ??
+                            const [],
+                        'LAMP LUZ N. SN: ',
+                      );
 
                       return DespachoCard(
                         equipoDs: equiposMtDs,
                         desk: 'MT',
                         title: 'Equipos partículas magnéticas',
                         items:
-                            yugoBobinas +
-                            equipos +
-                            lamparas +
                             [
                               'APLICADOR DE PARTÍCULAS: PERA',
                               'APLICADOR DE PARTÍCULAS: ROCIADOR',
                               'GAUSSIMETRO',
                               'PIE GAGE',
-                            ],
+                            ] +
+                            yugoBobinas +
+                            equipos +
+                            lamparas,
                       );
                     },
                   ),
-                  DespachoCard(
-                    equipoDs: equiposUtDs,
-                    desk: 'UT',
-                    title: 'Equipos ultrasonido',
-                    accent: Colors.red,
+                  ValueListenableBuilder(
+                    valueListenable: dbBox.listenable(
+                      keys: [
+                        'acoplante',
+                        'equipos',
+                        'palpadores',
+                        'equipos ultrasonido',
+                      ],
+                    ),
+                    builder: (context, _, _) {
+                      final List<String> acoplante =
+                          dbBox.get('acoplante') ?? const [];
+
+                      final List<String> bloques =
+                          (dbBox.get('equipos') as List?)
+                              ?.cast<String>()
+                              .where(
+                                (e) => e.toLowerCase().contains(
+                                  RegExp(r'dsc|iiw|gradilla'),
+                                ),
+                              )
+                              .toList() ??
+                          const [];
+
+                      final List<String> equiposut =
+                          dbBox.get('equipos ultrasonido') ?? const [];
+
+                      final List<String> palpadores =
+                          dbBox.get('palpadores') ?? [];
+
+                      return DespachoCard(
+                        equipoDs: equiposUtDs,
+                        desk: 'UT',
+                        title: 'Equipos ultrasonido',
+                        accent: Colors.red,
+                        items:
+                            acoplante +
+                            equiposut +
+                            bloques +
+                            ['-----PALPADORES-----'] +
+                            palpadores,
+                      );
+                    },
                   ),
                   DespachoCard(
                     equipoDs: equiposPtDs,
                     desk: 'PT',
                     title: 'Equipos tintas penetrantes',
                     accent: Colors.green,
+                    items: ['LIMPIADOR', 'PENETRANTE', 'REVELADOR'],
                   ),
-                  DespachoCard(
-                    equipoDs: equiposVtDs,
-                    desk: 'VT',
-                    title: 'Equipos inspección visual',
-                    accent: Colors.yellow[800]!,
+                  ValueListenableBuilder(
+                    valueListenable: dbBox.listenable(keys: ['equipos']),
+                    builder: (context, _, _) {
+                      final equipos =
+                          (dbBox.get('equipos') as List?)
+                              ?.cast<String>()
+                              .where(
+                                (e) => !e.toLowerCase().contains(
+                                  RegExp(
+                                    r'bloque|gradilla|peso muerto|med\. luz negra|tubo centrífugo|luxómetro|termómetro|profundímetro',
+                                  ),
+                                ),
+                              )
+                              .toList() ??
+                          const [];
+
+                      return DespachoCard(
+                        equipoDs: equiposVtDs,
+                        desk: 'VT',
+                        title: 'Equipos inspección visual',
+                        accent: Colors.yellow[800]!,
+                        items:
+                            [
+                              'DURÓMETRO',
+                              'MEDIDOR DE REVESTIMIENTO',
+                              'MICRÓMETRO INTERIOR',
+                              'PIRÓMETRO',
+                              'PIT GAGE',
+                              'REGLA IDENTIFICADORA DE CONEXIONES',
+                              'REGLA INGLESA',
+                            ] +
+                            equipos,
+                      );
+                    },
                   ),
-                  DespachoCard(
-                    equipoDs: equiposOtraDs,
-                    desk: 'OTRA',
-                    title: '',
+                  ValueListenableBuilder(
+                    valueListenable: dbBox.listenable(keys: ['equipos']),
+                    builder: (context, _, _) {
+                      final equipos =
+                          (dbBox.get('equipos') as List?)
+                              ?.cast<String>()
+                              .where(
+                                (e) => e.toLowerCase().contains(
+                                  RegExp(r'termómetro'),
+                                ),
+                              )
+                              .toList() ??
+                          const [];
+
+                      return DespachoCard(
+                        equipoDs: equiposOtraDs,
+                        desk: 'OTRA',
+                        title: '',
+                        items:
+                            [
+                              'AMOLADORA GRANDE',
+                              'AMOLADORA PEQUEÑA',
+                              'AMOLADORA RECTA (MOTOR TOOL)',
+                              'CAJA DE HERRAMIENTAS',
+                              'EXTENSIÓN ELÉCTRICA 14M',
+                              'EXTENSIÓN ELÉCTRICA 31M',
+                              'EXTENSIÓN ELÉCTRICA INDUSTRIAL',
+                              'KIT LETRAS + NÚMEROS DE GOLPE',
+                              'SUNCHADORA',
+                              'GUAYPES',
+                              'PARTÍCULAS FLUORESCENTES',
+                              'PARTÍCULAS SECAS',
+                              'MANTA PARA INSPECCIONAR',
+                              'MARCADOR',
+                            ] +
+                            equipos,
+                      );
+                    },
                   ),
                 ],
               ),

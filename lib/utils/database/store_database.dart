@@ -19,6 +19,7 @@ Future<void> storeDatabase({
     "lamparas luzn": aBase([34], bd),
     'equipos': aBase([46], bd),
     "equipos ultrasonido": aBase([19, 21, 47], bd),
+    'palpadores': aBase([20, 22, 48], bd),
     "ut tipo inspeccion": aBase([53], bd),
     'elevador herramientas': aBase([77], bd),
   });
