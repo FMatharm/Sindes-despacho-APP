@@ -1,45 +1,13 @@
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:forui/forui.dart';
 import 'package:hive_ce_flutter/hive_ce_flutter.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:sindes_despacho/cards/despacho_card.dart';
-import 'package:sindes_despacho/data_grids/equipo_data_source.dart';
+import 'package:sindes_despacho/riverpod/grid_tables/equipo_data_source_provider.dart';
 import 'package:sindes_despacho/utils/database/prefix_serie.dart';
 
-class Home extends ConsumerStatefulWidget {
+class Home extends StatelessWidget {
   const Home({super.key});
-
-  @override
-  ConsumerState<Home> createState() => HomeState();
-}
-
-class HomeState extends ConsumerState<Home> {
-  late final EquipoDataSource equiposMtDs;
-  late final EquipoDataSource equiposUtDs;
-  late final EquipoDataSource equiposPtDs;
-  late final EquipoDataSource equiposVtDs;
-  late final EquipoDataSource equiposOtraDs;
-
-  @override
-  void initState() {
-    super.initState();
-    equiposMtDs = EquipoDataSource(equipos: const []);
-    equiposUtDs = EquipoDataSource(equipos: const []);
-    equiposPtDs = EquipoDataSource(equipos: const []);
-    equiposVtDs = EquipoDataSource(equipos: const []);
-    equiposOtraDs = EquipoDataSource(equipos: const []);
-  }
-
-  @override
-  void dispose() {
-    equiposMtDs.dispose();
-    equiposUtDs.dispose();
-    equiposPtDs.dispose();
-    equiposVtDs.dispose();
-    equiposOtraDs.dispose();
-    super.dispose();
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -82,9 +50,38 @@ class HomeState extends ConsumerState<Home> {
                   );
                 },
               ),
-              FPopoverMenu(
+              FPopoverMenu.tiles(
                 menu: [
-                  .group(children: [.item(title: Text('BASE DE DATOS'))]),
+                  .group(
+                    children: [
+                      .tile(
+                        prefix: Icon(FLucideIcons.database),
+                        title: Text(
+                          'BASE DE DATOS',
+                          style: context.theme.typography.body.xs2,
+                        ),
+                        suffix: ValueListenableBuilder(
+                          valueListenable: dbBox.listenable(keys: ['version']),
+                          builder: (context, _, _) {
+                            final version = dbBox.get('version') ?? '';
+                            return Text(
+                              version,
+                              style: context.theme.typography.body.xs2,
+                            );
+                          },
+                        ),
+                      ),
+                      .tile(
+                        title: Text(
+                          'Compartir',
+                          style: context.theme.typography.body.xs2,
+                        ),
+                        onPress: () {
+                          print('Compartir pressed');
+                        },
+                      ),
+                    ],
+                  ),
                 ],
                 builder: (context, controller, _) {
                   return MouseRegion(
@@ -189,8 +186,7 @@ class HomeState extends ConsumerState<Home> {
                       );
 
                       return DespachoCard(
-                        equipoDs: equiposMtDs,
-                        desk: 'MT',
+                        desk: EquipoDesk.mt,
                         title: 'Equipos partículas magnéticas',
                         items:
                             [
@@ -236,8 +232,7 @@ class HomeState extends ConsumerState<Home> {
                           dbBox.get('palpadores') ?? [];
 
                       return DespachoCard(
-                        equipoDs: equiposUtDs,
-                        desk: 'UT',
+                        desk: EquipoDesk.ut,
                         title: 'Equipos ultrasonido',
                         accent: Colors.red,
                         items:
@@ -250,8 +245,7 @@ class HomeState extends ConsumerState<Home> {
                     },
                   ),
                   DespachoCard(
-                    equipoDs: equiposPtDs,
-                    desk: 'PT',
+                    desk: EquipoDesk.pt,
                     title: 'Equipos tintas penetrantes',
                     accent: Colors.green,
                     items: ['LIMPIADOR', 'PENETRANTE', 'REVELADOR'],
@@ -273,8 +267,7 @@ class HomeState extends ConsumerState<Home> {
                           const [];
 
                       return DespachoCard(
-                        equipoDs: equiposVtDs,
-                        desk: 'VT',
+                        desk: EquipoDesk.vt,
                         title: 'Equipos inspección visual',
                         accent: Colors.yellow[800]!,
                         items:
@@ -306,8 +299,7 @@ class HomeState extends ConsumerState<Home> {
                           const [];
 
                       return DespachoCard(
-                        equipoDs: equiposOtraDs,
-                        desk: 'OTRA',
+                        desk: EquipoDesk.otra,
                         title: '',
                         items:
                             [

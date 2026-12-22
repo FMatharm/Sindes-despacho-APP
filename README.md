@@ -37,8 +37,11 @@ lib/
 │   ├── equipo.dart                    # Equipo model: name, serial number, quantity
 │   ├── equipo_data_source.dart        # Row data source for the equipment grid
 │   └── equipo_table.dart              # Editable grid with the "Agregar fila" footer
-├── riverpod/database/
-│   └── db_provider.dart               # Loads the database (Google Sheets -> Hive, CSV fallback)
+├── riverpod/
+│   ├── database/
+│   │   └── db_provider.dart                 # Loads the database (Google Sheets -> Hive, CSV fallback)
+│   └── grid_tables/
+│       └── equipo_data_source_provider.dart # Provides each desk's equipment grid data source
 ├── screens/home/
 │   └── home.dart                      # Main screen: inspector, date and equipment sections
 ├── theme/                             # Colors, typography, icons and light theme

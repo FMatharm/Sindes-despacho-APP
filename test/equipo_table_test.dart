@@ -1,6 +1,10 @@
+import 'dart:io';
+
 import 'package:flutter/gestures.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:forui/forui.dart';
+import 'package:hive_ce/hive.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:sindes_despacho/data_grids/equipo.dart';
 import 'package:sindes_despacho/data_grids/equipo_data_source.dart';
@@ -35,6 +39,22 @@ void main() {
   const addButtonKey = Key('add-equipo-row');
   const footerHeight = 44.0;
   const rowHeight = 44.0;
+
+  // Home reads the Hive box directly. It is opened here, outside the test
+  // bodies, because widget tests run in a FakeAsync zone where the real file
+  // I/O of Hive.openBox would never complete.
+  late Directory hiveTempDir;
+
+  setUpAll(() async {
+    hiveTempDir = await Directory.systemTemp.createTemp('home_test_hive');
+    Hive.init(hiveTempDir.path);
+    await Hive.openBox('database');
+  });
+
+  tearDownAll(() async {
+    await Hive.close();
+    await hiveTempDir.delete(recursive: true);
+  });
 
   testWidgets('an empty grid footer adds one result per press', (tester) async {
     const gridKey = Key('equipment-grid');
@@ -132,7 +152,9 @@ void main() {
   testWidgets('Home gives each equipment grid a separate data source', (
     tester,
   ) async {
-    await tester.pumpWidget(buildTestGrid(const Home()));
+    await tester.pumpWidget(
+      buildTestGrid(const ProviderScope(child: Home())),
+    );
 
     final sources = tester
         .widgetList<EquipoTable>(find.byType(EquipoTable))
@@ -148,8 +170,10 @@ void main() {
       of: find.byWidget(tables.first),
       matching: find.byKey(addButtonKey),
     );
+    // pumpAndSettle never settles on this full screen (forui/Syncfusion keep
+    // scheduling frames), so drive the frames explicitly.
     await tester.tap(firstAddButton);
-    await tester.pumpAndSettle();
+    await tester.pump();
     expect(sources.first.rows, hasLength(1));
 
     final secondAddButton = find.descendant(
@@ -157,14 +181,14 @@ void main() {
       matching: find.byKey(addButtonKey),
     );
     await tester.ensureVisible(secondAddButton);
-    await tester.pumpAndSettle();
+    await tester.pump();
     await tester.tap(secondAddButton);
-    await tester.pumpAndSettle();
+    await tester.pump();
     expect(sources[1].rows, hasLength(1));
     expect(sources.skip(2).every((source) => source.rows.isEmpty), isTrue);
 
     await tester.pumpWidget(const SizedBox.shrink());
-    await tester.pumpAndSettle();
+    await tester.pump();
   });
 
   group('deriveSerie', () {

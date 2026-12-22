@@ -27,6 +27,7 @@ final databaseProvider = FutureProvider<String>((ref) async {
     if (response.data != null) {
       final List<List<String>> matrix = parseDatabaseCSV(response.data!);
       final version = matrix[0][0];
+      dbBox.put('version', version);
       storeDatabase(bdBox: dbBox, bd: matrix);
       return version;
     } else {

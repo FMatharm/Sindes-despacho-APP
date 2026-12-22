@@ -59,22 +59,6 @@ class Application extends StatelessWidget {
                     mainAxisSize: .min,
                     spacing: 4,
                     children: [
-                      Icon(FLucideIcons.layoutList),
-                      Text('Listado', style: context.theme.typography.body.xs3),
-                    ],
-                  ),
-                ),
-              ),
-              MouseRegion(
-                cursor: WidgetStateMouseCursor.clickable,
-                child: FButton.icon(
-                  onPress: () {},
-                  variant: .ghost,
-                  size: .xs,
-                  child: Column(
-                    mainAxisSize: .min,
-                    spacing: 4,
-                    children: [
                       Icon(FLucideIcons.mic),
                       Text(
                         'Micrófono',
